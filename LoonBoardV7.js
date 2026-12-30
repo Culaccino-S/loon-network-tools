@@ -1,8 +1,10 @@
 // Loon request handler. The optional local data stays on this device.
 (function (request) {
   "use strict";
-  const origin = "http://loonboard.test";
-  const path = String(request.url).replace(/^http:\/\/loonboard\.test(?::80)?(?=\/)/i, "").split("?")[0];
+  const match = String(request.url).match(/^http:\/\/(loonboard\.test|192\.0\.2\.77)(?::80)?(\/[^?#]*)/i);
+  if (!match) return $done({});
+  const origin = "http://"+match[1].toLowerCase();
+  const path = match[2];
   const method = String(request.method || "GET").toUpperCase();
   const headers = {};
   Object.keys(request.headers || {}).forEach(k => { headers[k.toLowerCase()] = String(request.headers[k]); });
@@ -17,7 +19,6 @@
       "Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     },body:html ? value : JSON.stringify(value)}});
   }
-  if (!/^http:\/\/loonboard\.test(?::80)?\//i.test(request.url)) return $done({});
   if (path === "/" && method === "GET") return send(200, String.raw`<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
@@ -189,7 +190,7 @@ body{margin:0}
   <div class="box">
    <div class="row"><h3>订阅剩余流量</h3><small>快照 · 非实时</small></div>
    <div id="quotas"></div>
-   <div class="muted">仅保存本机录入的余量和到期日。刷新策略不会更新用量。</div>
+   <div class="muted">刷新策略不会更新用量。未提供总量时仅显示余量，不计算百分比。</div>
   </div>
  </section>
  <section hidden>
@@ -238,7 +239,7 @@ body{margin:0}
    <div class="muted">提示显示在看板顶部。不会后台轮询或发送系统推送。</div>
   </div>
  </section>
- <footer>Loon · V7 &nbsp; / &nbsp; 本机看板 · 1.2</footer>
+ <footer>Loon · V7 &nbsp; / &nbsp; 本机看板 · 1.3</footer>
 </main>
 <script>
 'use strict';
@@ -277,26 +278,33 @@ function alertList(){
 all('.switch').forEach(e=>{e.checked=!!prefs[e.id];e.onchange=()=>{prefs[e.id]=e.checked;save();alertList()}});
 function quotas(){
  const parent=q('#quotas');parent.replaceChildren();
- subs=[data.snapshot,{name:data.secondary}].map((base,i)=>{
+ subs=[data.snapshot,{...(data.secondaryInfo||{}),name:data.secondary}].map((base,i)=>{
   const s=prefs.manual[i]&&prefs.manual[i].time>=(base.time||0)?prefs.manual[i]:base;
   const wrap=el('div','sub',''),heading=el('div','row','');
-  heading.append(el('b','',s.name),el('span','',s.total?s.left.toFixed(2)+' / '+s.total+' GiB':'未提供余量'));
+  const unit=s.unit||'GiB';
+  const balance=s.total?s.left.toFixed(2)+' / '+s.total+' '+unit:Number.isFinite(s.left)?s.left+' '+unit:'未提供余量';
+  heading.append(el('b','',s.name),el('span','',balance));
   wrap.append(heading);
   if(s.total){
    const pct=Math.max(0,Math.min(100,100*s.left/s.total));
    const bar=el('div','bar',''),fill=el('div','','');fill.style.width=pct+'%';
    if(pct<20)fill.style.background='#df9541';bar.append(fill);wrap.append(bar);
   }
-  if(s.time)wrap.append(el('div','muted',(s.manual?'手动更新':'订阅快照')+' · '+new Date(s.time).toLocaleString('zh-CN',{hour12:false})+(s.expiry?' · '+s.expiry+' 到期':'')));
+  if(s.time)wrap.append(el('div','muted',(s.manual?'手动更新':s.fromNode?'订阅节点快照':'订阅快照')+' · '+new Date(s.time).toLocaleString('zh-CN',{hour12:false})+(s.expiry?' · '+s.expiry+' 到期':s.permanent?' · 长期有效':'')));
   const detail=document.createElement('details'),form=document.createElement('form');
   detail.append(el('summary','','手动更新'));
   form.innerHTML='<div class="flex"><label>剩余 GiB<input name="left" type="number" min="0" step="any" inputmode="decimal" required></label><label>总量 GiB<input name="total" type="number" min="0.001" step="any" inputmode="decimal" required></label></div><label>到期日（可选）<input type="date" name="expiry"></label><div class="note warn" role="alert"></div><button class="action">保存到本机</button>';
-  if(s.total){form.elements.left.value=s.left.toFixed(3);form.elements.total.value=s.total}
+  form.elements.total.required=false;
+  form.elements.total.placeholder='可选';
+  form.elements.total.parentElement.firstChild.nodeValue='总量 '+unit;
+  form.elements.left.parentElement.firstChild.nodeValue='剩余 '+unit;
+  if(Number.isFinite(s.left))form.elements.left.value=String(+s.left.toFixed(3));
+  if(s.total)form.elements.total.value=s.total;
   form.elements.expiry.value=s.expiry||'';
   form.onsubmit=event=>{
    event.preventDefault();const f=form.elements, total=+f.total.value,left=+f.left.value;
-   if(left>total||left<0||!total){form.querySelector('.warn').textContent='请检查余量与总量';return}
-   prefs.manual[i]={name:s.name,total,left,expiry:f.expiry.value,time:Date.now(),manual:true};save();quotas();
+   if((total&&left>total)||left<0){form.querySelector('.warn').textContent='请检查余量与总量';return}
+   prefs.manual[i]={name:s.name,total,left,unit,expiry:f.expiry.value,permanent:!f.expiry.value&&!!base.permanent,time:Date.now(),manual:true};save();quotas();
   };
   detail.append(form);
   if(prefs.manual[i]){
@@ -429,7 +437,8 @@ window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
       telegram:selected("Telegram") || "日本优选", spotify:selected("Spotify") || "香港优选",
       google:selected("Google") || "全局自动优选", youtube:selected("YouTube") || "默认代理",
       checks:local.checks || null, snapshot:local.snapshot || {name:"订阅一"},
-      secondary:local.secondary || "订阅二", portalPorts:ports(oa), officePorts:ports(office)};
+      secondary:local.secondary || "订阅二", secondaryInfo:local.secondaryInfo || null,
+      portalPorts:ports(oa), officePorts:ports(office)};
     const available = groups.filter(n => names.indexOf(n) >= 0);
     let left = available.length;
     if (!left) return send(200, state);

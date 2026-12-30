@@ -11,7 +11,7 @@
 
 ## 网络看板
 
-保持 Loon 已连接，在 iPhone 的 Safari 输入 [http://loonboard.test/](http://loonboard.test/)，保留 HTTP。可从分享菜单添加到主屏幕。这个入口由 Loon 本机拦截，未运行插件的设备无法访问。
+保持 Loon 已连接，在 iPhone 的 Safari 输入 [http://loonboard.test/](http://loonboard.test/)，保留 HTTP。备用入口为 [http://192.0.2.77/](http://192.0.2.77/)，不需要 DNS。建议固定使用一个入口，两个地址的浏览器本地设置各自独立。插件用 Host 映射和单个 /32 包含路由处理该地址，需支持 include-tun 的 Loon 版本（Build 1007 或以上）。仅在本机启用插件时可用。
 
 - 概览显示策略选择和候选数量。依赖「默认代理」「全局自动优选」「手动选择」「AI服务」等组名，缺失时可能显示预设值或空值。订阅余量和到期日支持手工录入，不会自动刷新订阅。
 - 节点页可以手动测试常用策略组。检测耗时和 Loon 原生 URL Test 的结果可能不同。

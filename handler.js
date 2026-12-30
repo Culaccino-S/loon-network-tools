@@ -1,8 +1,10 @@
 // Loon request handler. The optional local data stays on this device.
 (function (request) {
   "use strict";
-  const origin = "http://loonboard.test";
-  const path = String(request.url).replace(/^http:\/\/loonboard\.test(?::80)?(?=\/)/i, "").split("?")[0];
+  const match = String(request.url).match(/^http:\/\/(loonboard\.test|192\.0\.2\.77)(?::80)?(\/[^?#]*)/i);
+  if (!match) return $done({});
+  const origin = "http://"+match[1].toLowerCase();
+  const path = match[2];
   const method = String(request.method || "GET").toUpperCase();
   const headers = {};
   Object.keys(request.headers || {}).forEach(k => { headers[k.toLowerCase()] = String(request.headers[k]); });
@@ -17,7 +19,6 @@
       "Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     },body:html ? value : JSON.stringify(value)}});
   }
-  if (!/^http:\/\/loonboard\.test(?::80)?\//i.test(request.url)) return $done({});
   if (path === "/" && method === "GET") return send(200, __PAGE__, true);
   if (method !== "POST" || headers["x-loon-board"] !== "v7" ||
       (headers.origin && headers.origin !== origin) ||
@@ -45,7 +46,8 @@
       telegram:selected("Telegram") || "日本优选", spotify:selected("Spotify") || "香港优选",
       google:selected("Google") || "全局自动优选", youtube:selected("YouTube") || "默认代理",
       checks:local.checks || null, snapshot:local.snapshot || {name:"订阅一"},
-      secondary:local.secondary || "订阅二", portalPorts:ports(oa), officePorts:ports(office)};
+      secondary:local.secondary || "订阅二", secondaryInfo:local.secondaryInfo || null,
+      portalPorts:ports(oa), officePorts:ports(office)};
     const available = groups.filter(n => names.indexOf(n) >= 0);
     let left = available.length;
     if (!left) return send(200, state);
