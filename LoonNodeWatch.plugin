@@ -1,0 +1,7 @@
+#!name = 订阅节点变化
+#!desc = 每小时第 17 分钟核对「手动选择」中的节点名称。首次仅记录，增减或更名时通知。不主动刷新订阅，不发送外部请求。
+#!date = 2026-12-30
+#!tag = 网络工具
+
+[Script]
+cron "17 * * * *" script-path=https://raw.githubusercontent.com/Culaccino-S/loon-network-tools/main/LoonNodeWatch.js,tag=订阅节点变化,timeout=10,enable=true
