@@ -1,0 +1,11 @@
+#!name = 看板余量解析器
+#!type = parser
+#!desc = 读取订阅内的余量信息后原样返回。自动模式将周期重置套餐记入第一栏，长期套餐记入第二栏。仅用于原本可以直接导入的节点订阅。
+#!loon_version = 3.5.0(969)
+#!tag = 网络工具
+
+[Argument]
+slot = select,auto,1,2,tag=看板栏位,desc=auto 按套餐标签识别。1 和 2 可手动指定。
+
+[Script]
+generic then script("https://raw.githubusercontent.com/Culaccino-S/loon-network-tools/main/QuotaReader.js?v=1.4.0", {${slot}}) with tag="看板余量解析器",timeout=10
